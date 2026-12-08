@@ -4,6 +4,7 @@ const MODEL = "gemini-4-hydrogen";
 // Web sitesinin adresleri. Siteyi yayınlayınca kendi adresini buraya ekle.
 const IZINLI_ADRESLER = [
   "https://hakkimiara.pages.dev",
+  "https://ardammutlu.github.io",
 ];
 // Bilgisayarında index.html'i çift tıklayıp test ederken true bırak.
 // Site yayına girince false yap (file:// ve localhost'tan gelen istekler reddedilir).
