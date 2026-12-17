@@ -6,9 +6,9 @@ const IZINLI_ADRESLER = [
   "https://hakkimiara.pages.dev",
   "https://ardammutlu.github.io",
 ];
-// Bilgisayarında index.html'i çift tıklayıp test ederken true bırak.
+// Bilgisayarında index.html'i çift tıklayıp test ederken geçici olarak true yap.
 // Site yayına girince false yap (file:// ve localhost'tan gelen istekler reddedilir).
-const YEREL_TEST = true;
+const YEREL_TEST = false;
 
 // Bir IP adresi günde en fazla kaç istek atabilir (sorular + sonuc + devam toplamı).
 // Bir tam dilekçe akışı 2 istek harcar, yani 30 = günde ~15 dilekçe.
