@@ -36,6 +36,7 @@
   body { font-family: var(--baslik); font-size: 17px; line-height: 1.5; -webkit-font-smoothing: antialiased; min-height: 100vh;
     background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--yazi) 7%, transparent) 1px, transparent 0); background-size: 22px 22px; }
   button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+  .ekran-okuyucu { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   :focus-visible { outline: 3px solid var(--murekkep); outline-offset: 3px; border-radius: 8px; }
   .kap { max-width: 1120px; margin: 0 auto; padding: 24px 22px 130px; }
   .dar { max-width: 620px; margin: 0 auto; }
@@ -575,27 +576,37 @@ function cizSonuc(s, yeniKayit, ornek = durum.ornekMod, adimli = true) {
   $("#dilekce-ac").addEventListener("click", () => dilekceAc(s.dilekce));
 }
 
+let modalKapat = null;
 function dilekceAc(metin) {
+  const acan = document.activeElement;
   $("#modal-alan").innerHTML = `<div class="perde" id="perde"><div class="sayfa" role="dialog" aria-modal="true" aria-label="Dilekçen">
     <div style="display:flex;align-items:center"><button style="color:var(--murekkep);font-weight:600" id="kapat">Kapat</button>
       <h3 style="flex:1;text-align:center;margin-right:46px">Dilekçen</h3></div>
     <p class="kucuk ikincil">Köşeli parantezli [ ] yerleri kendi bilgilerinle doldur. Metnin her yerini düzenleyebilirsin.</p>
     <div class="dilekce-kagit"><textarea id="dilekce" aria-label="Dilekçe metni">${kacis(metin)}</textarea><div class="muhur" id="modal-muhur">HAZIR</div></div>
-    <button class="ana-buton" id="kopyala">Metni kopyala</button>
+    <button class="ana-buton" id="kopyala">Metni kopyala</button><span class="ekran-okuyucu" role="status" id="kopya-durum"></span>
     <div class="yan-yana"><button class="ikincil-buton" id="indir">İndir (.txt)</button><button class="ikincil-buton" id="yazdir-btn">Yazdır / PDF</button></div>
   </div></div>`;
   setTimeout(() => $("#modal-muhur")?.classList.add("bas"), HAREKET_AZ ? 0 : 420);
-  const kapat = () => { $("#modal-alan").innerHTML = ""; document.removeEventListener("keydown", esc); };
+  // Pencere açıkken arkadaki sayfa klavye ve ekran okuyucudan gizlenir; kapanınca odak açan düğmeye döner.
+  const arka = [$("#uygulama"), $("#alt-alan")];
+  arka.forEach((e) => { e.inert = true; });
+  const kapat = (odakDon = true) => {
+    $("#modal-alan").innerHTML = ""; arka.forEach((e) => { e.inert = false; });
+    document.removeEventListener("keydown", esc); modalKapat = null;
+    if (odakDon && acan?.isConnected) acan.focus();
+  };
   const esc = (e) => { if (e.key === "Escape") kapat(); };
   document.addEventListener("keydown", esc);
-  $("#kapat").onclick = kapat;
+  modalKapat = kapat;
+  $("#kapat").onclick = () => kapat();
   $("#perde").addEventListener("click", (e) => { if (e.target.id === "perde") kapat(); });
   $("#dilekce").addEventListener("input", () => $("#modal-muhur")?.remove(), { once: true });
   $("#kopyala").onclick = async () => {
     const m = $("#dilekce").value;
     try { await navigator.clipboard.writeText(m); } catch { $("#dilekce").select(); document.execCommand("copy"); }
-    $("#kopyala").textContent = "Kopyalandı ✓";
-    setTimeout(() => { const b = $("#kopyala"); if (b) b.textContent = "Metni kopyala"; }, 2000);
+    $("#kopyala").textContent = "Kopyalandı ✓"; $("#kopya-durum").textContent = "Dilekçe panoya kopyalandı.";
+    setTimeout(() => { const b = $("#kopyala"); if (b) b.textContent = "Metni kopyala"; const d = $("#kopya-durum"); if (d) d.textContent = ""; }, 2000);
   };
   $("#indir").onclick = () => {
     const url = URL.createObjectURL(new Blob([$("#dilekce").value], { type: "text/plain;charset=utf-8" }));
@@ -671,6 +682,7 @@ function ornekSonuc(tur, hikaye, cevaplar) {
 
 // ============ YÖNLENDİRME ============
 function ciz() {
+  if (modalKapat) modalKapat(false);
   $("#modal-alan").innerHTML = "";
   const h = location.hash || "#/";
   window.scrollTo(0, 0);
