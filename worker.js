@@ -136,8 +136,14 @@ const anaIslem = {
       return json({ hata: "Geçersiz istek" }, 400);
     }
 
+    // "null" ya da "5" de geçerli JSON'dur; alan okumadan önce nesne olduğuna bak.
+    if (!govde || typeof govde !== "object") {
+      return json({ hata: "Geçersiz istek" }, 400);
+    }
+
     const { tur, hikaye, cevaplar } = govde;
-    if (!BILGILER[tur] || typeof hikaye !== "string" || hikaye.length < 20 || hikaye.length > 4000) {
+    // Object.hasOwn: "constructor" gibi her nesnede bulunan adlar konu sayılmasın.
+    if (!Object.hasOwn(BILGILER, tur) || typeof hikaye !== "string" || hikaye.length < 20 || hikaye.length > 4000) {
       return json({ hata: "Eksik veya hatalı bilgi" }, 400);
     }
 
@@ -189,7 +195,7 @@ const anaIslem = {
 
 <onceki_gelismeler>\n${gecmisMetni || "Yok"}\n</onceki_gelismeler>
 
-<gelen_cevap tur="${CEVAP_TURLERI[cevapTuru] || "Belirtilmedi"}">\n${String(cevapMetni || "").slice(0, 3000) || "Kullanıcı metin eklemedi."}\n</gelen_cevap>`;
+<gelen_cevap tur="${Object.hasOwn(CEVAP_TURLERI, cevapTuru) ? CEVAP_TURLERI[cevapTuru] : "Belirtilmedi"}">\n${String(cevapMetni || "").slice(0, 3000) || "Kullanıcı metin eklemedi."}\n</gelen_cevap>`;
 
         const s = await yapayZekayaSor(env, devamSistemi(tur), mesaj, 3000);
         const kararlar = ["kabul_et", "devam_et", "zor"];
