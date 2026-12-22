@@ -296,7 +296,7 @@ const TURLER = {
 };
 const DURUMLAR = { hazir: "📝 Dilekçe hazır", gonderildi: "📮 Gönderildi", ilerletildi: "⚖️ Bir üst mercide", cozuldu: "🎉 Çözüldü", kapatildi: "📁 Kapatıldı" };
 
-const durum = { tur: null, hikaye: "", sorular: [], cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, ornekMod: false, cizilenBalon: 0 };
+const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, ornekMod: false, cizilenBalon: 0 };
 
 // ============ YARDIMCILAR ============
 const $ = (s) => document.querySelector(s);
@@ -468,7 +468,7 @@ function anlatEkrani() {
     alan.value += c.dataset.ek; alan.focus(); guncelle();
   }));
   $("#devam").addEventListener("click", () => {
-    Object.assign(durum, { sorular: [], cevaplar: {}, gosterilen: 0, sonuc: null, cizilenBalon: 0, hata: null });
+    Object.assign(durum, { sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, sonuc: null, cizilenBalon: 0, hata: null });
     git("#/sorular");
   });
   guncelle();
@@ -478,11 +478,11 @@ function anlatEkrani() {
 async function sorularEkrani() {
   if (!durum.tur || durum.hikaye.trim().length < 20) return git("#/");
   cizSorular();
-  if (!durum.sorular.length && !durum.hata) await sorulariYukle();
+  if (!durum.soruldu && !durum.hata) await sorulariYukle();
 }
 async function sorulariYukle() {
   durum.hata = null; durum.yaziyor = true; cizSorular();
-  try { durum.sorular = await sorulariGetir(durum.tur, durum.hikaye); durum.gosterilen = durum.sorular.length ? 1 : 0; }
+  try { durum.sorular = await sorulariGetir(durum.tur, durum.hikaye); durum.gosterilen = durum.sorular.length ? 1 : 0; durum.soruldu = true; }
   catch (e) { console.error(e); durum.hata = e.kullaniciMesaji || "Sunucuya bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene."; }
   durum.yaziyor = false; cizSorular();
 }
@@ -497,7 +497,9 @@ function ornekModaGec(ad) { durum.ornekMod = true; durum.hata = null; ({ sorular
 function cizSorular() {
   if (location.hash !== "#/sorular") return;
   const s = durum.sorular, c = durum.cevaplar;
-  const bitti = s.length > 0 && s.every((q) => c[q.id] != null);
+  // Anlatım yeterliyse sunucu hiç soru göndermeyebilir; o zaman doğrudan dilekçeye geçilir.
+  const sorusuz = durum.soruldu && !s.length;
+  const bitti = durum.soruldu && s.every((q) => c[q.id] != null);
   const siradaki = durum.gosterilen > 0 && !bitti ? s[durum.gosterilen - 1] : null;
   let sayac = 0; const onceki = durum.cizilenBalon || 0;
   const balon = (m, ben) => {
@@ -508,7 +510,7 @@ function cizSorular() {
   let govde;
   if (durum.hata) govde = hataKutusu(durum.hata, "sorulariYukle");
   else govde = `<div class="sohbet" aria-live="polite">
-      ${balon("Anlattıklarını okudum. Dilekçeni sağlam yazabilmem için birkaç şey soracağım.")}
+      ${balon(sorusuz ? "Anlattıklarını okudum. Bilmem gereken her şeyi yazmışsın, ek sorum yok." : "Anlattıklarını okudum. Dilekçeni sağlam yazabilmem için birkaç şey soracağım.")}
       ${s.slice(0, durum.gosterilen).map((q) => balon(q.soru) + (c[q.id] != null ? balon(c[q.id], true) : "")).join("")}
       ${durum.yaziyor ? `<div class="balon-satir"><div class="avatar">§</div><div class="balon yaziyor" aria-label="Yazıyor"><span></span><span></span><span></span></div></div>` : ""}
       ${bitti ? balon("Tamamdır, hepsi bu kadar. Dilekçen hazırlanmaya hazır.") : ""}</div>`;
@@ -516,7 +518,7 @@ function cizSorular() {
   $("#uygulama").innerHTML = `<div class="dar">${ustCubuk("Birkaç soru")}<div class="yigin-b">${adimGostergesi(2)}${govde}</div></div>`;
 
   if (durum.hata) altBolge("");
-  else if (bitti) altBolge(`<button class="ana-buton" onclick="git('#/sonuc')">Dilekçemi hazırla</button><button class="metin-buton" onclick="bastanBasla()">Cevaplarımı değiştir</button>`);
+  else if (bitti) altBolge(`<button class="ana-buton" onclick="git('#/sonuc')">Dilekçemi hazırla</button>${sorusuz ? "" : `<button class="metin-buton" onclick="bastanBasla()">Cevaplarımı değiştir</button>`}`);
   else if (siradaki && !durum.yaziyor) {
     altBolge(`<form class="girdi-satir" id="cevap-form"><input id="cevap" autocomplete="off" aria-label="${kacis(siradaki.soru)}" placeholder="${kacis(siradaki.ornek || "Cevabın")}"><button class="gonder" id="gonder-btn" disabled aria-label="Gönder">↑</button></form>`);
     const g = $("#cevap"), b = $("#gonder-btn");
@@ -536,7 +538,7 @@ function bastanBasla() { durum.cevaplar = {}; durum.gosterilen = 1; durum.cizile
 
 // ============ SONUÇ ============
 async function sonucEkrani() {
-  if (!durum.tur || !durum.sorular.length) return git("#/");
+  if (!durum.tur || !durum.soruldu) return git("#/");
   if (durum.sonuc) return cizSonuc(durum.sonuc, false);
   $("#uygulama").innerHTML = `<div class="dar">${ustCubuk("Sonuç")}${adimGostergesi(3)}
     <div class="bekleme"><div class="kagit kagit-ic">${[92, 70, 84, 55, 88, 64, 40].map((w, i) => `<div class="satir-iskelet" style="width:${w}%;animation-delay:${i * .18}s"></div>`).join("")}</div>
