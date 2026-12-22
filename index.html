@@ -284,6 +284,7 @@
 // ============ AYARLAR ============
 const SUNUCU = "https://hakkimi-ara.ardaaga356b.workers.dev";
 const UYGULAMA_ANAHTARI = "hk-8f2a9c71e4b3d6";
+const EN_AZ = 20, EN_COK = 4000; // hikâyenin karakter sınırları; worker.js'teki denetimle aynı olmalı
 const HAREKET_AZ = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const TURLER = {
@@ -455,11 +456,12 @@ function anlatEkrani() {
   const alan = $("#hikaye");
   const guncelle = () => {
     durum.hikaye = alan.value;
-    const n = alan.value.trim().length, ok = n >= 20;
-    $("#ilerleme").style.width = Math.min(n / 20, 1) * 100 + "%";
-    $("#ilerleme").style.background = ok ? "var(--yesil)" : "var(--murekkep)";
-    $("#ilerleme-yazi").textContent = ok ? "Bu kadarı yeterli. İstersen daha fazla detay ekleyebilirsin." : `Biraz daha anlat (${Math.max(20 - n, 0)} karakter kaldı)`;
-    $("#ilerleme-yazi").style.color = ok ? "var(--yesil)" : "var(--ikincil)";
+    const n = alan.value.trim().length, uzun = n > EN_COK, ok = n >= EN_AZ && !uzun;
+    $("#ilerleme").style.width = Math.min(n / EN_AZ, 1) * 100 + "%";
+    $("#ilerleme").style.background = ok ? "var(--yesil)" : uzun ? "var(--turuncu)" : "var(--murekkep)";
+    $("#ilerleme-yazi").textContent = uzun ? `Anlatım çok uzun, ${n - EN_COK} karakter kısaltman gerekiyor.`
+      : ok ? "Bu kadarı yeterli. İstersen daha fazla detay ekleyebilirsin." : `Biraz daha anlat (${EN_AZ - n} karakter kaldı)`;
+    $("#ilerleme-yazi").style.color = ok ? "var(--yesil)" : uzun ? "var(--turuncu)" : "var(--ikincil)";
     $("#devam").disabled = !ok;
   };
   alan.addEventListener("input", guncelle);
@@ -468,6 +470,7 @@ function anlatEkrani() {
     alan.value += c.dataset.ek; alan.focus(); guncelle();
   }));
   $("#devam").addEventListener("click", () => {
+    durum.hikaye = alan.value.trim(); // sondaki boşluklar sunucudaki sınıra sayılmasın
     Object.assign(durum, { sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, sonuc: null, cizilenBalon: 0, hata: null });
     git("#/sorular");
   });
@@ -476,7 +479,7 @@ function anlatEkrani() {
 
 // ============ SORULAR ============
 async function sorularEkrani() {
-  if (!durum.tur || durum.hikaye.trim().length < 20) return git("#/");
+  if (!durum.tur || durum.hikaye.trim().length < EN_AZ) return git("#/");
   cizSorular();
   if (!durum.soruldu && !durum.hata) await sorulariYukle();
 }
