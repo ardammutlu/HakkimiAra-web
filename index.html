@@ -297,7 +297,7 @@ const TURLER = {
 };
 const DURUMLAR = { hazir: "📝 Dilekçe hazır", gonderildi: "📮 Gönderildi", ilerletildi: "⚖️ Bir üst mercide", cozuldu: "🎉 Çözüldü", kapatildi: "📁 Kapatıldı" };
 
-const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, ornekMod: false, cizilenBalon: 0 };
+const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, ornekMod: false, cizilenBalon: 0, istek: null };
 
 // ============ YARDIMCILAR ============
 const $ = (s) => document.querySelector(s);
@@ -471,7 +471,7 @@ function anlatEkrani() {
   }));
   $("#devam").addEventListener("click", () => {
     durum.hikaye = alan.value.trim(); // sondaki boşluklar sunucudaki sınıra sayılmasın
-    Object.assign(durum, { sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, sonuc: null, cizilenBalon: 0, hata: null });
+    Object.assign(durum, { sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, sonuc: null, cizilenBalon: 0, hata: null, yaziyor: false, istek: null });
     git("#/sorular");
   });
   guncelle();
@@ -481,13 +481,15 @@ function anlatEkrani() {
 async function sorularEkrani() {
   if (!durum.tur || durum.hikaye.trim().length < EN_AZ) return git("#/");
   cizSorular();
-  if (!durum.soruldu && !durum.hata) await sorulariYukle();
+  if (!durum.soruldu && !durum.hata && !durum.yaziyor) await sorulariYukle();
 }
 async function sorulariYukle() {
   durum.hata = null; durum.yaziyor = true; cizSorular();
-  try { durum.sorular = await sorulariGetir(durum.tur, durum.hikaye); durum.gosterilen = durum.sorular.length ? 1 : 0; durum.soruldu = true; }
-  catch (e) { console.error(e); durum.hata = e.kullaniciMesaji || "Sunucuya bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene."; }
-  durum.yaziyor = false; cizSorular();
+  const istek = durum.istek = sorulariGetir(durum.tur, durum.hikaye);
+  const eski = () => durum.istek !== istek; // beklerken anlatım değiştiyse gelen yanıt artık geçersiz
+  try { const sorular = await istek; if (eski()) return; durum.sorular = sorular; durum.gosterilen = sorular.length ? 1 : 0; durum.soruldu = true; }
+  catch (e) { if (eski()) return; console.error(e); durum.hata = e.kullaniciMesaji || "Sunucuya bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene."; }
+  durum.istek = null; durum.yaziyor = false; cizSorular();
 }
 function hataKutusu(mesaj, tekrar) {
   return `<div class="bos yigin"><div style="font-size:52px">📭</div><h2 class="ekran-baslik" style="font-size:28px">Cevap alamadık</h2>
@@ -537,7 +539,7 @@ async function cevapla(m) {
   if (durum.gosterilen < durum.sorular.length) { durum.yaziyor = true; cizSorular(); await bekle(750); durum.yaziyor = false; durum.gosterilen++; }
   cizSorular();
 }
-function bastanBasla() { durum.sonuc = null; durum.cevaplar = {}; durum.gosterilen = 1; durum.cizilenBalon = 1; cizSorular(); }
+function bastanBasla() { durum.sonuc = null; durum.istek = null; durum.cevaplar = {}; durum.gosterilen = 1; durum.cizilenBalon = 1; cizSorular(); }
 
 // ============ SONUÇ ============
 async function sonucEkrani() {
@@ -547,16 +549,28 @@ async function sonucEkrani() {
     <div class="bekleme"><div class="kagit kagit-ic">${[92, 70, 84, 55, 88, 64, 40].map((w, i) => `<div class="satir-iskelet" style="width:${w}%;animation-delay:${i * .18}s"></div>`).join("")}</div>
     <h3>Arzuhalcin yazıyor…</h3></div></div>`;
   altBolge("");
+  // Beklerken çıkıp geri dönen kullanıcı aynı isteği bekler; ikinci bir dilekçe hakkı harcanmaz.
+  const istek = durum.istek ||= sonucuHazirla();
   try {
-    durum.sonuc = await sonucGetir(durum.tur, durum.hikaye, durum.cevaplar);
-    const l = davalar();
-    l.unshift({ id: crypto.randomUUID?.() || String(Date.now()), olusturma: Date.now(), tur: durum.tur, hikaye: durum.hikaye, sonuc: durum.sonuc, durum: "hazir", ornek: durum.ornekMod });
-    davalariKaydet(l);
-    if (location.hash === "#/sonuc") cizSonuc(durum.sonuc, true);
+    const sonuc = await istek;
+    if (durum.istek !== istek || durum.sonuc) return;
+    durum.sonuc = sonuc;
+    if (location.hash === "#/sonuc") cizSonuc(sonuc, true);
   } catch (e) {
+    if (durum.istek !== istek) return;
+    durum.istek = null;
     console.error(e);
+    if (location.hash !== "#/sonuc") return; // başka ekrana geçildiyse o ekranı bozma
     $("#uygulama").innerHTML = `<div class="dar">${ustCubuk("Sonuç")}${hataKutusu(e.kullaniciMesaji || "Dilekçe hazırlanamadı. İnternet bağlantını kontrol edip tekrar dene.", "sonucEkrani")}</div>`;
   }
+}
+async function sonucuHazirla() {
+  const { tur, hikaye, ornekMod } = durum;
+  const sonuc = await sonucGetir(tur, hikaye, durum.cevaplar);
+  const l = davalar();
+  l.unshift({ id: crypto.randomUUID?.() || String(Date.now()), olusturma: Date.now(), tur, hikaye, sonuc, durum: "hazir", ornek: ornekMod });
+  davalariKaydet(l);
+  return sonuc;
 }
 function cizSonuc(s, yeniKayit, ornek = durum.ornekMod, adimli = true) {
   const g = (i) => `class="giris" style="animation-delay:${i * 70}ms"`;
