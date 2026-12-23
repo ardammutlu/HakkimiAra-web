@@ -537,7 +537,7 @@ async function cevapla(m) {
   if (durum.gosterilen < durum.sorular.length) { durum.yaziyor = true; cizSorular(); await bekle(750); durum.yaziyor = false; durum.gosterilen++; }
   cizSorular();
 }
-function bastanBasla() { durum.cevaplar = {}; durum.gosterilen = 1; durum.cizilenBalon = 1; cizSorular(); }
+function bastanBasla() { durum.sonuc = null; durum.cevaplar = {}; durum.gosterilen = 1; durum.cizilenBalon = 1; cizSorular(); }
 
 // ============ SONUÇ ============
 async function sonucEkrani() {
