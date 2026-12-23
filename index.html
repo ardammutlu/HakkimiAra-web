@@ -127,6 +127,7 @@
   .ust-baslik { font-weight: 700; flex: 1; text-align: center; margin-right: 50px; }
   .yigin > * + * { margin-top: 14px; }
   .yigin-b > * + * { margin-top: 22px; }
+  #gelismeler:empty { display: none; }
 
   .adimlar { display: flex; align-items: center; gap: 8px; }
   .adim { display: flex; align-items: center; gap: 7px; font-size: 14px; color: var(--ikincil); }
@@ -206,6 +207,9 @@
   .hak + .hak { margin-top: 10px; }
   .tik { width: 22px; height: 22px; border-radius: 7px; background: var(--yesil); color: #fff; font-size: 13px; font-weight: 800; display: grid; place-items: center; flex-shrink: 0; margin-top: 2px; }
   .ikili { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .secenek { display: flex; gap: 10px; align-items: center; padding: 8px 0; cursor: pointer; }
+  .secenek input { width: 18px; height: 18px; accent-color: #5B4BDB; }
+  .kutu fieldset { border: 0; padding: 0; margin: 0; } .kutu legend { font-weight: 700; font-size: 19px; margin-bottom: 8px; padding: 0; }
   .yol { display: flex; gap: 14px; }
   .yol .sol { display: flex; flex-direction: column; align-items: center; }
   .yol .no { width: 30px; height: 30px; border-radius: 9px; background: #5B4BDB; color: #fff; font-family: var(--daktilo); font-weight: 700; display: grid; place-items: center; flex-shrink: 0; }
@@ -296,6 +300,10 @@ const TURLER = {
            ornek: "Örn: Kredi kartımdan bu ay haber verilmeden yıllık aidat kesildi..." }
 };
 const DURUMLAR = { hazir: "📝 Dilekçe hazır", gonderildi: "📮 Gönderildi", ilerletildi: "⚖️ Bir üst mercide", cozuldu: "🎉 Çözüldü", kapatildi: "📁 Kapatıldı" };
+
+// Karşı tarafın verebileceği cevaplar; anahtarlar worker.js'teki CEVAP_TURLERI ile aynı olmalı.
+const CEVAPLAR = { kabul: "Talebimi kabul etti", kismen: "Kısmen kabul etti ya da teklif sundu", red: "Reddetti", cevapYok: "Hiç cevap vermedi" };
+const CEVAP_EN_COK = 3000; // worker.js daha uzununu keser
 
 const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, ornekMod: false, cizilenBalon: 0, istek: null };
 
@@ -589,9 +597,10 @@ function cizSonuc(s, yeniKayit, ornek = durum.ornekMod, adimli = true) {
       </div>
       <div class="kutu" ${g(4)}><h3>Adım adım ne yapmalısın?</h3>${(s.adimlar || []).map((a, i) =>
         `<div class="yol"><div class="sol"><div class="no">${i + 1}</div><div class="dik"></div></div><div class="metin">${kacis(a)}</div></div>`).join("")}</div>
+      <div id="gelismeler" class="yigin"></div>
       <p class="uyari">HakkımıAra hukuki danışmanlık hizmeti değildir. Önemli kararlar için bir avukata veya ilgili kuruma danışmanı öneririz.</p>
     </div></div>`;
-  altBolge(`<button class="ana-buton" id="dilekce-ac">Dilekçemi göster</button>`);
+  altBolge(`<button class="ana-buton" id="dilekce-ac">Dilekçemi göster</button><div id="alt-ek"></div>`);
   $("#dilekce-ac").addEventListener("click", () => dilekceAc(s.dilekce));
 }
 
@@ -664,6 +673,59 @@ function davaEkrani(id) {
   const d = davalar().find((x) => x.id === id); if (!d) return git("#/davalarim");
   cizSonuc(d.sonuc, false, d.ornek, false);
   $("#uygulama .ust-baslik").textContent = TURLER[d.tur]?.baslik || "Dava";
+  const gelismeler = d.gelismeler || [];
+  $("#gelismeler").innerHTML = gelismeler.map((g, i) => gelismeKutusu(g, i)).join("");
+  gelismeler.forEach((g, i) => { if (g.sonuc.yeniDilekce) $(`#yeni-dilekce-${i}`).addEventListener("click", () => dilekceAc(g.sonuc.yeniDilekce)); });
+  $("#alt-ek").innerHTML = `<button class="metin-buton" id="cevap-geldi">${gelismeler.length ? "Yeni gelişme ekle" : "Karşı taraf cevap verdi mi?"}</button>`;
+  $("#cevap-geldi").addEventListener("click", () => git(`#/cevap/${id}`));
+}
+function gelismeKutusu({ tarih, cevapTuru, sonuc: s }, i) {
+  const gun = new Date(tarih).toLocaleDateString("tr-TR", { day: "numeric", month: "long" });
+  return `<div class="kutu"><div class="ikincil kucuk">${gun} · Karşı taraf: ${kacis(CEVAPLAR[cevapTuru])}</div>
+    <h3 style="margin-top:6px">${kacis(s.baslik || "Değerlendirme")}</h3><p>${kacis(s.degerlendirme)}</p>
+    ${(s.sonrakiAdimlar || []).length ? `<ol style="margin:12px 0 0;padding-left:22px">${s.sonrakiAdimlar.map((a) => `<li style="margin-bottom:6px">${kacis(a)}</li>`).join("")}</ol>` : ""}
+    ${s.avukatOnerisi ? `<p style="margin-top:12px;font-weight:600">⚖️ Bu durumda bir avukata danışman iyi olur.</p>` : ""}
+    ${s.yeniDilekce ? `<button class="ikincil-buton" style="width:100%;margin-top:14px" id="yeni-dilekce-${i}">Yeni dilekçeyi göster</button>` : ""}</div>`;
+}
+
+// ============ KARŞI TARAFIN CEVABI ============
+function cevapEkrani(id) {
+  const d = davalar().find((x) => x.id === id); if (!d) return git("#/davalarim");
+  $("#uygulama").innerHTML = `<div class="dar">${ustCubuk("Gelen cevap")}
+    <div class="yigin-b">
+      <div><h1 class="ekran-baslik">Karşı taraf ne dedi?</h1>
+        <p class="ikincil" style="margin-top:6px">Cevabı değerlendirip bir sonraki adımını, gerekirse yeni dilekçeni hazırlayalım.</p></div>
+      <div class="kutu"><fieldset><legend>Gelen cevap</legend>${Object.entries(CEVAPLAR).map(([k, v]) =>
+        `<label class="secenek"><input type="radio" name="cevap-turu" value="${k}">${v}</label>`).join("")}</fieldset></div>
+      <div class="yazi-kagidi"><textarea id="gelen-cevap" maxlength="${CEVAP_EN_COK}" aria-label="Gelen cevabın metni (isteğe bağlı)" placeholder="İstersen gelen cevabı buraya yapıştır..."></textarea></div>
+      <p class="uyari" role="alert" id="cevap-hata"></p>
+    </div></div>`;
+  altBolge(`<button class="ana-buton" id="degerlendir" disabled>Cevabı değerlendir</button>`);
+  const buton = $("#degerlendir");
+  let cevapTuru = null;
+  document.querySelectorAll("[name=cevap-turu]").forEach((r) => r.addEventListener("change", () => { cevapTuru = r.value; buton.disabled = false; }));
+  buton.addEventListener("click", async () => {
+    const cevapMetni = $("#gelen-cevap").value.trim();
+    buton.disabled = true; buton.textContent = "Değerlendiriliyor…"; $("#cevap-hata").textContent = "";
+    try {
+      const sonuc = await gonder("devam", devamIstegi(d, cevapTuru, cevapMetni));
+      const l = davalar(), kayit = l.find((x) => x.id === id); // beklerken durum değişmiş ya da kayıt silinmiş olabilir
+      if (kayit) { (kayit.gelismeler ||= []).push({ tarih: Date.now(), cevapTuru, cevapMetni, sonuc }); davalariKaydet(l); }
+      if (location.hash === `#/cevap/${id}`) location.replace(`#/dava/${id}`); // geri tuşu forma dönmesin
+    } catch (e) {
+      console.error(e);
+      if (!buton.isConnected) return;
+      buton.disabled = false; buton.textContent = "Cevabı değerlendir";
+      $("#cevap-hata").textContent = e.kullaniciMesaji || "Cevap değerlendirilemedi. İnternet bağlantını kontrol edip tekrar dene.";
+    }
+  });
+}
+// Karşı tarafa en son giden dilekçe ve önceki gelişmelerin özeti de gönderilir.
+function devamIstegi(d, cevapTuru, cevapMetni) {
+  const onceki = d.gelismeler || [];
+  return { tur: d.tur, hikaye: d.hikaye, ozet: d.sonuc.ozet, cevapTuru, cevapMetni,
+    dilekce: onceki.map((g) => g.sonuc.yeniDilekce).filter(Boolean).at(-1) || d.sonuc.dilekce,
+    gecmis: onceki.map((g) => `${CEVAPLAR[g.cevapTuru]}. ${g.sonuc.baslik} ${g.cevapMetni}`.trim()) };
 }
 
 // ============ ÖRNEK İÇERİK ============
@@ -710,6 +772,7 @@ function ciz() {
   else if (h === "#/sonuc") sonucEkrani();
   else if (h === "#/davalarim") davalarimEkrani();
   else if (h.startsWith("#/dava/")) davaEkrani(h.slice(7));
+  else if (h.startsWith("#/cevap/")) cevapEkrani(h.slice(8));
   else anaSayfa();
 }
 function yonlendir() {
