@@ -166,6 +166,7 @@
   .ana-buton:active:not(:disabled) { transform: scale(.97); }
   .ana-buton:disabled { background: var(--masa-2); color: var(--soluk); box-shadow: none; cursor: default; }
   .metin-buton { display: block; margin: 10px auto 0; color: var(--murekkep); font-weight: 600; font-size: 15px; }
+  .metin-buton[hidden] { display: none; }
 
   /* Sohbet */
   .sohbet > * + * { margin-top: 12px; }
@@ -305,7 +306,7 @@ const DURUMLAR = { hazir: "📝 Dilekçe hazır", gonderildi: "📮 Gönderildi"
 const CEVAPLAR = { kabul: "Talebimi kabul etti", kismen: "Kısmen kabul etti ya da teklif sundu", red: "Reddetti", cevapYok: "Hiç cevap vermedi" };
 const CEVAP_EN_COK = 3000; // worker.js daha uzununu keser
 
-const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, kaydedildi: false, ornekMod: false, cizilenBalon: 0, istek: null };
+const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, kayitId: null, kaydedildi: false, ornekMod: false, cizilenBalon: 0, istek: null };
 
 // ============ YARDIMCILAR ============
 const $ = (s) => document.querySelector(s);
@@ -577,12 +578,12 @@ async function sonucEkrani() {
 async function sonucuHazirla() {
   const { tur, hikaye, ornekMod } = durum;
   const sonuc = await sonucGetir(tur, hikaye, durum.cevaplar);
-  const l = davalar();
-  l.unshift({ id: crypto.randomUUID?.() || String(Date.now()), olusturma: Date.now(), tur, hikaye, sonuc, durum: "hazir", ornek: ornekMod });
+  const l = davalar(), id = durum.kayitId = crypto.randomUUID?.() || String(Date.now());
+  l.unshift({ id, olusturma: Date.now(), tur, hikaye, sonuc, durum: "hazir", ornek: ornekMod });
   durum.kaydedildi = davalariKaydet(l);
   return sonuc;
 }
-function cizSonuc(s, yeniKayit, ornek = durum.ornekMod, adimli = true) {
+function cizSonuc(s, yeniKayit, ornek = durum.ornekMod, adimli = true, kayitId = durum.kayitId) {
   const g = (i) => `class="giris" style="animation-delay:${i * 70}ms"`;
   $("#uygulama").innerHTML = `<div class="dar">${ustCubuk("Sonuç")}
     <div class="yigin">
@@ -604,19 +605,39 @@ function cizSonuc(s, yeniKayit, ornek = durum.ornekMod, adimli = true) {
       <p class="uyari">HakkımıAra hukuki danışmanlık hizmeti değildir. Önemli kararlar için bir avukata veya ilgili kuruma danışmanı öneririz.</p>
     </div></div>`;
   altBolge(`<button class="ana-buton" id="dilekce-ac">Dilekçemi göster</button><div id="alt-ek"></div>`);
-  $("#dilekce-ac").addEventListener("click", () => dilekceAc(s.dilekce));
+  $("#dilekce-ac").addEventListener("click", () => dilekceAc(s.dilekce, dilekceDuzeni(kayitId)));
+}
+
+// Dilekçede elle yapılan değişiklik kayıtta ayrı bir alanda (duzenlenen) durur. Özgün metin
+// böylece geri alınabilir ve kullanıcının yazdığı kimlik bilgileri sunucuya gönderilmez:
+// devamIstegi yalnızca özgün dilekçeyi yollar. Kayıt yapılamıyorsa sayfa açık kaldıkça bellekte tutulur.
+const bellektekiDuzen = new Map();
+function dilekceDuzeni(id, gelisme = null) {
+  const anahtar = `${id}/${gelisme}`;
+  const bul = (l) => { const d = l.find((x) => x.id === id); return gelisme === null ? d : d?.gelismeler?.[gelisme]; };
+  return {
+    oku: () => bellektekiDuzen.get(anahtar) ?? bul(davalar())?.duzenlenen,
+    yaz(metin) { // null: özgün metne dön
+      if (metin === null) bellektekiDuzen.delete(anahtar); else bellektekiDuzen.set(anahtar, metin);
+      const l = davalar(), kayit = bul(l); if (!kayit) return;
+      if (metin === null) delete kayit.duzenlenen; else kayit.duzenlenen = metin;
+      davalariKaydet(l);
+    }
+  };
 }
 
 let modalKapat = null;
-function dilekceAc(metin) {
+function dilekceAc(ozgun, duzen = null) {
+  const metin = duzen?.oku() ?? ozgun;
   const acan = document.activeElement;
   $("#modal-alan").innerHTML = `<div class="perde" id="perde"><div class="sayfa" role="dialog" aria-modal="true" aria-label="Dilekçen">
     <div style="display:flex;align-items:center"><button style="color:var(--murekkep);font-weight:600" id="kapat">Kapat</button>
       <h3 style="flex:1;text-align:center;margin-right:46px">Dilekçen</h3></div>
-    <p class="kucuk ikincil">Köşeli parantezli [ ] yerleri kendi bilgilerinle doldur. Metnin her yerini düzenleyebilirsin.</p>
+    <p class="kucuk ikincil">Köşeli parantezli [ ] yerleri kendi bilgilerinle doldur. Metnin her yerini düzenleyebilirsin${duzen ? "; değişikliklerin bu tarayıcıda saklanır" : ""}.</p>
     <div class="dilekce-kagit"><textarea id="dilekce" aria-label="Dilekçe metni">${kacis(metin)}</textarea><div class="muhur" id="modal-muhur">HAZIR</div></div>
     <button class="ana-buton" id="kopyala">Metni kopyala</button><span class="ekran-okuyucu" role="status" id="kopya-durum"></span>
     <div class="yan-yana"><button class="ikincil-buton" id="indir">İndir (.txt)</button><button class="ikincil-buton" id="yazdir-btn">Yazdır / PDF</button></div>
+    <button class="metin-buton" id="ozgune-don" ${metin === ozgun ? "hidden" : ""}>Değişikliklerimi sil, ilk metne dön</button>
   </div></div>`;
   setTimeout(() => $("#modal-muhur")?.classList.add("bas"), HAREKET_AZ ? 0 : 420);
   // Pencere açıkken arkadaki sayfa klavye ve ekran okuyucudan gizlenir; kapanınca odak açan düğmeye döner.
@@ -633,6 +654,15 @@ function dilekceAc(metin) {
   $("#kapat").onclick = () => kapat();
   $("#perde").addEventListener("click", (e) => { if (e.target.id === "perde") kapat(); });
   $("#dilekce").addEventListener("input", () => $("#modal-muhur")?.remove(), { once: true });
+  $("#dilekce").addEventListener("input", () => {
+    const yeni = $("#dilekce").value;
+    duzen?.yaz(yeni === ozgun ? null : yeni);
+    $("#ozgune-don").hidden = yeni === ozgun;
+  });
+  $("#ozgune-don").onclick = () => {
+    if (!confirm("Dilekçede yaptığın değişiklikler silinsin mi?")) return;
+    $("#dilekce").value = ozgun; duzen?.yaz(null); $("#ozgune-don").hidden = true; $("#dilekce").focus();
+  };
   $("#kopyala").onclick = async () => {
     const m = $("#dilekce").value;
     try { await navigator.clipboard.writeText(m); } catch { $("#dilekce").select(); document.execCommand("copy"); }
@@ -674,11 +704,11 @@ function durumDegistir(id, y) { const l = davalar(), d = l.find((x) => x.id === 
 function davaSil(id) { if (!confirm("Bu kaydı silmek istiyor musun?")) return; davalariKaydet(davalar().filter((x) => x.id !== id)); davalarimEkrani(); }
 function davaEkrani(id) {
   const d = davalar().find((x) => x.id === id); if (!d) return git("#/davalarim");
-  cizSonuc(d.sonuc, false, d.ornek, false);
+  cizSonuc(d.sonuc, false, d.ornek, false, id);
   $("#uygulama .ust-baslik").textContent = TURLER[d.tur]?.baslik || "Dava";
   const gelismeler = d.gelismeler || [];
   $("#gelismeler").innerHTML = gelismeler.map((g, i) => gelismeKutusu(g, i)).join("");
-  gelismeler.forEach((g, i) => { if (g.sonuc.yeniDilekce) $(`#yeni-dilekce-${i}`).addEventListener("click", () => dilekceAc(g.sonuc.yeniDilekce)); });
+  gelismeler.forEach((g, i) => { if (g.sonuc.yeniDilekce) $(`#yeni-dilekce-${i}`).addEventListener("click", () => dilekceAc(g.sonuc.yeniDilekce, dilekceDuzeni(id, i))); });
   $("#alt-ek").innerHTML = `<button class="metin-buton" id="cevap-geldi">${gelismeler.length ? "Yeni gelişme ekle" : "Karşı taraf cevap verdi mi?"}</button>`;
   $("#cevap-geldi").addEventListener("click", () => git(`#/cevap/${id}`));
 }
