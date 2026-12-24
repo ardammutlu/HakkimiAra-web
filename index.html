@@ -305,7 +305,7 @@ const DURUMLAR = { hazir: "📝 Dilekçe hazır", gonderildi: "📮 Gönderildi"
 const CEVAPLAR = { kabul: "Talebimi kabul etti", kismen: "Kısmen kabul etti ya da teklif sundu", red: "Reddetti", cevapYok: "Hiç cevap vermedi" };
 const CEVAP_EN_COK = 3000; // worker.js daha uzununu keser
 
-const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, ornekMod: false, cizilenBalon: 0, istek: null };
+const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, kaydedildi: false, ornekMod: false, cizilenBalon: 0, istek: null };
 
 // ============ YARDIMCILAR ============
 const $ = (s) => document.querySelector(s);
@@ -313,7 +313,9 @@ const kacis = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;",
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 const git = (yol) => { location.hash = yol; };
 function davalar() { try { return JSON.parse(localStorage.getItem("davalar") || "[]"); } catch { return []; } }
-function davalariKaydet(l) { try { localStorage.setItem("davalar", JSON.stringify(l)); } catch {} }
+// Tarayıcı kaydı engellerse (gizli pencere, dolu alan) false döner; kaydedildi denmesin.
+function davalariKaydet(l) { try { localStorage.setItem("davalar", JSON.stringify(l)); return true; } catch { return false; } }
+const KAYIT_HATASI = "Tarayıcın kayda izin vermediği için bu, Davalarım'da saklanamadı. Sayfayı kapatmadan dilekçeni kopyala ya da indir.";
 
 function adimGostergesi(aktif) {
   const adlar = ["Anlat", "Sorular", "Sonuç"];
@@ -577,7 +579,7 @@ async function sonucuHazirla() {
   const sonuc = await sonucGetir(tur, hikaye, durum.cevaplar);
   const l = davalar();
   l.unshift({ id: crypto.randomUUID?.() || String(Date.now()), olusturma: Date.now(), tur, hikaye, sonuc, durum: "hazir", ornek: ornekMod });
-  davalariKaydet(l);
+  durum.kaydedildi = davalariKaydet(l);
   return sonuc;
 }
 function cizSonuc(s, yeniKayit, ornek = durum.ornekMod, adimli = true) {
@@ -586,9 +588,10 @@ function cizSonuc(s, yeniKayit, ornek = durum.ornekMod, adimli = true) {
     <div class="yigin">
       ${adimli ? adimGostergesi(3) : ""}
       <div style="display:flex;gap:8px;flex-wrap:wrap">
-        ${yeniKayit ? `<span class="rozet" style="color:var(--yesil);background:color-mix(in srgb,var(--yesil) 14%,transparent)">✓ Davalarına kaydedildi</span>` : ""}
+        ${yeniKayit && durum.kaydedildi ? `<span class="rozet" style="color:var(--yesil);background:color-mix(in srgb,var(--yesil) 14%,transparent)">✓ Davalarına kaydedildi</span>` : ""}
         ${ornek ? `<span class="rozet" style="color:var(--turuncu);background:color-mix(in srgb,var(--turuncu) 14%,transparent)">Örnek içerik gösteriliyor</span>` : ""}
       </div>
+      ${adimli && !durum.kaydedildi ? `<p role="alert" style="color:var(--turuncu);font-weight:600">${KAYIT_HATASI}</p>` : ""}
       <div class="sonuc-ust" ${g(0)}><h2>Yol haritan hazır.</h2><div style="opacity:.92">${kacis(s.ozet)}</div></div>
       <div class="kutu" ${g(1)}><h3>Hakların</h3>${(s.haklar || []).map((h) => `<div class="hak"><div class="tik">✓</div><div>${kacis(h)}</div></div>`).join("")}</div>
       <div class="ikili">
@@ -667,7 +670,7 @@ function davalarimEkrani() {
     </div></div>`;
   altBolge("");
 }
-function durumDegistir(id, y) { const l = davalar(), d = l.find((x) => x.id === id); if (d) { d.durum = y; davalariKaydet(l); } }
+function durumDegistir(id, y) { const l = davalar(), d = l.find((x) => x.id === id); if (d) { d.durum = y; if (!davalariKaydet(l)) { alert("Durum kaydedilemedi: tarayıcın kayda izin vermiyor."); davalarimEkrani(); } } }
 function davaSil(id) { if (!confirm("Bu kaydı silmek istiyor musun?")) return; davalariKaydet(davalar().filter((x) => x.id !== id)); davalarimEkrani(); }
 function davaEkrani(id) {
   const d = davalar().find((x) => x.id === id); if (!d) return git("#/davalarim");
@@ -699,6 +702,7 @@ function cevapEkrani(id) {
         `<label class="secenek"><input type="radio" name="cevap-turu" value="${k}">${v}</label>`).join("")}</fieldset></div>
       <div class="yazi-kagidi"><textarea id="gelen-cevap" maxlength="${CEVAP_EN_COK}" aria-label="Gelen cevabın metni (isteğe bağlı)" placeholder="İstersen gelen cevabı buraya yapıştır..."></textarea></div>
       <p class="uyari" role="alert" id="cevap-hata"></p>
+      <div id="cevap-sonuc"></div>
     </div></div>`;
   altBolge(`<button class="ana-buton" id="degerlendir" disabled>Cevabı değerlendir</button>`);
   const buton = $("#degerlendir");
@@ -710,7 +714,16 @@ function cevapEkrani(id) {
     try {
       const sonuc = await gonder("devam", devamIstegi(d, cevapTuru, cevapMetni));
       const l = davalar(), kayit = l.find((x) => x.id === id); // beklerken durum değişmiş ya da kayıt silinmiş olabilir
-      if (kayit) { (kayit.gelismeler ||= []).push({ tarih: Date.now(), cevapTuru, cevapMetni, sonuc }); davalariKaydet(l); }
+      const gelisme = { tarih: Date.now(), cevapTuru, cevapMetni, sonuc };
+      if (kayit) (kayit.gelismeler ||= []).push(gelisme);
+      if (kayit && !davalariKaydet(l)) { // sonuç kaybolmasın, kaydedilemese de burada gösterilsin
+        if (!buton.isConnected) return;
+        $("#cevap-hata").textContent = KAYIT_HATASI;
+        $("#cevap-sonuc").innerHTML = gelismeKutusu(gelisme, 0);
+        $("#yeni-dilekce-0")?.addEventListener("click", () => dilekceAc(sonuc.yeniDilekce));
+        altBolge("");
+        return;
+      }
       if (location.hash === `#/cevap/${id}`) location.replace(`#/dava/${id}`); // geri tuşu forma dönmesin
     } catch (e) {
       console.error(e);
