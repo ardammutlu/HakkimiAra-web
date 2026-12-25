@@ -306,7 +306,7 @@ const DURUMLAR = { hazir: "📝 Dilekçe hazır", gonderildi: "📮 Gönderildi"
 const CEVAPLAR = { kabul: "Talebimi kabul etti", kismen: "Kısmen kabul etti ya da teklif sundu", red: "Reddetti", cevapYok: "Hiç cevap vermedi" };
 const CEVAP_EN_COK = 3000; // worker.js daha uzununu keser
 
-const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, kayitId: null, kaydedildi: false, ornekMod: false, cizilenBalon: 0, istek: null };
+const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, kayitId: null, kaydedildi: false, ornekMod: false, cizilenBalon: 0, istek: null, sorulan: null };
 
 // ============ YARDIMCILAR ============
 const $ = (s) => document.querySelector(s);
@@ -482,7 +482,10 @@ function anlatEkrani() {
   }));
   $("#devam").addEventListener("click", () => {
     durum.hikaye = alan.value.trim(); // sondaki boşluklar sunucudaki sınıra sayılmasın
-    Object.assign(durum, { sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, sonuc: null, cizilenBalon: 0, hata: null, yaziyor: false, istek: null,
+    // Geri dönüp hiçbir şeyi değiştirmeyen kullanıcının cevapları silinmesin, günlük hakkından yeni istek harcanmasın.
+    const sorulan = `${durum.tur}\n${durum.hikaye}`;
+    if (sorulan === durum.sorulan && (durum.soruldu || durum.istek) && !durum.hata && !durum.ornekMod) return git("#/sorular");
+    Object.assign(durum, { sorulan, sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, sonuc: null, cizilenBalon: 0, hata: null, yaziyor: false, istek: null,
       ornekMod: false }); // örnek içerik yalnızca seçildiği dilekçede geçerli; yenisi yine sunucuya sorulur
     git("#/sorular");
   });
