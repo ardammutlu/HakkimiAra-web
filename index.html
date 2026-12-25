@@ -482,7 +482,8 @@ function anlatEkrani() {
   }));
   $("#devam").addEventListener("click", () => {
     durum.hikaye = alan.value.trim(); // sondaki boşluklar sunucudaki sınıra sayılmasın
-    Object.assign(durum, { sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, sonuc: null, cizilenBalon: 0, hata: null, yaziyor: false, istek: null });
+    Object.assign(durum, { sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, sonuc: null, cizilenBalon: 0, hata: null, yaziyor: false, istek: null,
+      ornekMod: false }); // örnek içerik yalnızca seçildiği dilekçede geçerli; yenisi yine sunucuya sorulur
     git("#/sorular");
   });
   guncelle();
