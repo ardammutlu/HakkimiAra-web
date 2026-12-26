@@ -305,6 +305,7 @@ const DURUMLAR = { hazir: "📝 Dilekçe hazır", gonderildi: "📮 Gönderildi"
 // Karşı tarafın verebileceği cevaplar; anahtarlar worker.js'teki CEVAP_TURLERI ile aynı olmalı.
 const CEVAPLAR = { kabul: "Talebimi kabul etti", kismen: "Kısmen kabul etti ya da teklif sundu", red: "Reddetti", cevapYok: "Hiç cevap vermedi" };
 const CEVAP_EN_COK = 3000; // worker.js daha uzununu keser
+const SORU_CEVABI_EN_COK = 500; // worker.js soru cevaplarının fazlasını sessizce atar
 
 const durum = { tur: null, hikaye: "", sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, yaziyor: false, hata: null, sonuc: null, kayitId: null, kaydedildi: false, ornekMod: false, cizilenBalon: 0, istek: null, sorulan: null };
 
@@ -562,9 +563,13 @@ function cizSorular() {
   if (durum.hata) altBolge("");
   else if (bitti) altBolge(`<button class="ana-buton" onclick="git('#/sonuc')">Dilekçemi hazırla</button>${sorusuz ? "" : `<button class="metin-buton" onclick="bastanBasla()">Cevaplarımı değiştir</button>`}`);
   else if (siradaki && !durum.yaziyor) {
-    altBolge(`<form class="girdi-satir" id="cevap-form"><input id="cevap" autocomplete="off" aria-label="${kacis(siradaki.soru)}" placeholder="${kacis(siradaki.ornek || "Cevabın")}"><button class="gonder" id="gonder-btn" disabled aria-label="Gönder">↑</button></form>`);
+    altBolge(`<form class="girdi-satir" id="cevap-form"><input id="cevap" autocomplete="off" maxlength="${SORU_CEVABI_EN_COK}" aria-describedby="cevap-sinir" aria-label="${kacis(siradaki.soru)}" placeholder="${kacis(siradaki.ornek || "Cevabın")}"><button class="gonder" id="gonder-btn" disabled aria-label="Gönder">↑</button></form><p class="kucuk ikincil" id="cevap-sinir" role="status"></p>`);
     const g = $("#cevap"), b = $("#gonder-btn");
-    g.addEventListener("input", () => { b.disabled = !g.value.trim(); });
+    g.addEventListener("input", () => {
+      b.disabled = !g.value.trim();
+      const kalan = SORU_CEVABI_EN_COK - g.value.length; // sınır yalnızca yaklaşınca gösterilir
+      $("#cevap-sinir").textContent = kalan > 50 ? "" : kalan ? `${kalan} karakter kaldı` : `Cevap en çok ${SORU_CEVABI_EN_COK} karakter olabilir; önemli kısmı başa yaz.`;
+    });
     $("#cevap-form").addEventListener("submit", (e) => { e.preventDefault(); cevapla(g.value); });
     g.focus({ preventScroll: true });
   } else altBolge("");
