@@ -349,7 +349,19 @@ async function gonder(yol, govde) {
   if (!c.ok) throw new Error(`Sunucu hatası: ${c.status}`);
   return c.json();
 }
-async function sorulariGetir(tur, hikaye) { return durum.ornekMod ? ornekSorular(tur) : (await gonder("sorular", { tur, hikaye })).sorular; }
+async function sorulariGetir(tur, hikaye) { return durum.ornekMod ? ornekSorular(tur) : soruListesi((await gonder("sorular", { tur, hikaye })).sorular); }
+// Sorular yapay zekâdan gelir. Cevaplar "id" ile tutulduğu için aynı ya da eksik id'li iki sorudan
+// biri hiç sorulmaz, cevabı ötekinin üstüne yazılırdı; id'ler tekilleştirilir, boş sorular atılır.
+function soruListesi(gelen) {
+  const idler = new Set();
+  return (Array.isArray(gelen) ? gelen : []).filter((q) => typeof q?.soru === "string" && q.soru.trim()).map((q, i) => {
+    const ad = String(q.id ?? "").trim() || `soru_${i + 1}`;
+    let id = ad;
+    for (let n = 2; idler.has(id); n++) id = `${ad}_${n}`;
+    idler.add(id);
+    return { id, soru: q.soru, ornek: typeof q.ornek === "string" ? q.ornek : "" };
+  });
+}
 async function sonucGetir(tur, hikaye, cevaplar) { return durum.ornekMod ? ornekSonuc(tur, hikaye, cevaplar) : gonder("sonuc", { tur, hikaye, cevaplar }); }
 
 // ============ ANA SAYFA ============
