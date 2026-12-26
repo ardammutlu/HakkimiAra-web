@@ -314,6 +314,15 @@ const kacis = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;",
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 const git = (yol) => { location.hash = yol; };
 function davalar() { try { return JSON.parse(localStorage.getItem("davalar") || "[]"); } catch { return []; } }
+// Yazılmakta olan anlatım sekme kapanana kadar saklanır; sayfa yenilenince kaybolmasın.
+function taslakSakla() { try { sessionStorage.setItem("taslak", JSON.stringify({ tur: durum.tur, hikaye: durum.hikaye })); } catch { /* kayıt kapalıysa taslaksız devam */ } }
+function taslakSil() { try { sessionStorage.removeItem("taslak"); } catch { /* zaten yok */ } }
+function taslakYukle() {
+  try {
+    const t = JSON.parse(sessionStorage.getItem("taslak"));
+    if (t && Object.hasOwn(TURLER, t.tur) && typeof t.hikaye === "string") Object.assign(durum, { tur: t.tur, hikaye: t.hikaye });
+  } catch { /* bozuk taslak yok sayılır */ }
+}
 // Tarayıcı kaydı engellerse (gizli pencere, dolu alan) false döner; kaydedildi denmesin.
 function davalariKaydet(l) { try { localStorage.setItem("davalar", JSON.stringify(l)); return true; } catch { return false; } }
 const KAYIT_HATASI = "Tarayıcın kayda izin vermediği için bu, Davalarım'da saklanamadı. Sayfayı kapatmadan dilekçeni kopyala ya da indir.";
@@ -466,7 +475,7 @@ function anlatEkrani() {
   altBolge(`<button class="ana-buton" id="devam">Devam et</button>`);
   const alan = $("#hikaye");
   const guncelle = () => {
-    durum.hikaye = alan.value;
+    durum.hikaye = alan.value; taslakSakla();
     const n = alan.value.trim().length, uzun = n > EN_COK, ok = n >= EN_AZ && !uzun;
     $("#ilerleme").style.width = Math.min(n / EN_AZ, 1) * 100 + "%";
     $("#ilerleme").style.background = ok ? "var(--yesil)" : uzun ? "var(--turuncu)" : "var(--murekkep)";
@@ -495,6 +504,7 @@ function anlatEkrani() {
 // ============ SORULAR ============
 async function sorularEkrani() {
   if (!durum.tur || durum.hikaye.trim().length < EN_AZ) return git("#/");
+  if (durum.sorulan === null) return git("#/anlat"); // sayfa yenilendi: günlük haktan habersiz istek harcama
   cizSorular();
   if (!durum.soruldu && !durum.hata && !durum.yaziyor) await sorulariYukle();
 }
@@ -585,6 +595,7 @@ async function sonucuHazirla() {
   const l = davalar(), id = durum.kayitId = crypto.randomUUID?.() || String(Date.now());
   l.unshift({ id, olusturma: Date.now(), tur, hikaye, sonuc, durum: "hazir", ornek: ornekMod });
   durum.kaydedildi = davalariKaydet(l);
+  if (durum.kaydedildi && durum.hikaye === hikaye) taslakSil(); // anlatım artık Davalarım'da
   return sonuc;
 }
 function cizSonuc(s, yeniKayit, ornek = durum.ornekMod, adimli = true, kayitId = durum.kayitId) {
@@ -827,6 +838,7 @@ function yonlendir() {
   else ciz();
 }
 window.addEventListener("hashchange", yonlendir);
+taslakYukle();
 ciz();
 </script>
 </body>
