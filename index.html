@@ -249,8 +249,16 @@
   /* Yazdırma */
   #yazdir { display: none; }
   @media print {
-    body * { visibility: hidden; } #yazdir, #yazdir * { visibility: visible; }
-    #yazdir { display: block; position: absolute; left: 0; top: 0; width: 100%; padding: 2cm; font-family: "Courier Prime", "Courier New", monospace; font-size: 12pt; white-space: pre-wrap; color: #000; }
+    /* Dilekçe açıkken yalnızca metni basılır. Gerisi "hidden" değil "none": görünmese de yer kaplayıp boş sayfa bastırıyordu. */
+    body.dilekce-basiliyor > :not(#yazdir) { display: none !important; }
+    body.dilekce-basiliyor #yazdir { display: block; padding: 2cm; font-family: "Courier Prime", "Courier New", monospace; font-size: 12pt; white-space: pre-wrap; color: #000; }
+    /* Dilekçe kapalıyken sayfanın kendisi basılır; yazıcı arka plan renklerini atladığı için beyaz yazı okunmazdı. */
+    html, body { background: #fff !important; min-height: 0; }
+    .kap { padding-bottom: 0; }
+    #alt-alan, .geri, .adimlar, .sonuc-ust::after { display: none; }
+    .sonuc-ust { background: none; color: #000; padding: 0; border-radius: 0; }
+    .tik, .yol .no { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+    .kutu { box-shadow: none; break-inside: avoid; }
   }
 
   /* Sayfa geçişi */
@@ -658,6 +666,14 @@ function dilekceDuzeni(id, gelisme = null) {
   };
 }
 
+// Tarayıcının kendi yazdırma komutu (Ctrl+P) da düğmeyle aynı sonucu versin.
+function baskiyaHazirla() {
+  const metin = $("#dilekce");
+  document.body.classList.toggle("dilekce-basiliyor", Boolean(metin));
+  $("#yazdir").textContent = metin ? metin.value : "";
+}
+window.addEventListener("beforeprint", baskiyaHazirla);
+
 let modalKapat = null;
 function dilekceAc(ozgun, duzen = null) {
   const metin = duzen?.oku() ?? ozgun;
@@ -705,7 +721,7 @@ function dilekceAc(ozgun, duzen = null) {
     const url = URL.createObjectURL(new Blob([$("#dilekce").value], { type: "text/plain;charset=utf-8" }));
     Object.assign(document.createElement("a"), { href: url, download: "dilekce.txt" }).click(); URL.revokeObjectURL(url);
   };
-  $("#yazdir-btn").onclick = () => { $("#yazdir").textContent = $("#dilekce").value; window.print(); };
+  $("#yazdir-btn").onclick = () => { baskiyaHazirla(); window.print(); };
   $("#kopyala").focus();
 }
 
