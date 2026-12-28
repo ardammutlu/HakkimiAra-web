@@ -414,7 +414,7 @@ function anaSayfa() {
   $("#uygulama").innerHTML = `
     <div class="bar">
       <div class="logo"><div class="logo-isaret">§</div>HakkımıAra</div>
-      ${liste.length ? `<button class="bar-link" onclick="git('#/davalarim')">Davalarım (${liste.length})</button>` : ""}
+      <button class="bar-link" onclick="git('#/davalarim')">Davalarım${liste.length ? ` (${liste.length})` : ""}</button>
     </div>
 
     <section class="hero">
@@ -744,10 +744,65 @@ function davalarimEkrani() {
             <button class="sil" onclick="davaSil('${d.id}')">Sil</button></div></div>`;
       }).join("") : `<div class="bos"><div style="font-size:48px">📂</div><h2 class="ekran-baslik" style="font-size:26px;margin:10px 0 6px">Henüz kayıt yok</h2>
         <p class="ikincil">İlk dilekçeni hazırladığında burada görünecek.</p><button class="ana-buton" style="max-width:260px;margin:20px auto 0" onclick="git('#/')">Dilekçe hazırla</button></div>`}
-      ${l.length ? `<p class="uyari">Davaların sadece bu tarayıcıda saklanır.</p>` : ""}
+      <p class="uyari">Davaların sadece bu tarayıcıda saklanır. Kaybetmemek ya da başka bir cihaza taşımak için yedek alabilirsin; yedek dosyasında anlattıkların ve dilekçelerin yazar, kimseyle paylaşma.</p>
+      <div class="yan-yana">${l.length ? `<button class="ikincil-buton" onclick="yedekIndir()">Yedek indir</button>` : ""}
+        <button class="ikincil-buton" id="yedek-yukle">Yedekten yükle</button></div>
+      <input type="file" id="yedek-dosya" accept=".json,application/json" hidden>
+      <p class="kucuk ikincil" role="status" id="yedek-durum"></p>
     </div></div>`;
   altBolge("");
+  $("#yedek-yukle").addEventListener("click", () => $("#yedek-dosya").click());
+  $("#yedek-dosya").addEventListener("change", async (e) => {
+    const dosya = e.target.files[0]; if (!dosya) return;
+    let mesaj;
+    try { mesaj = yedekYukle(await dosya.text()); } catch { mesaj = "Dosya okunamadı."; }
+    if (location.hash !== "#/davalarim") return;
+    davalarimEkrani(); $("#yedek-durum").textContent = mesaj; $("#yedek-yukle").focus();
+  });
 }
+// ---- Yedek: kayıtlar yalnızca bu tarayıcıda durduğu için dosyaya alınıp başka cihazda geri yüklenebilir ----
+function yedekIndir() {
+  const url = URL.createObjectURL(new Blob([JSON.stringify({ hakkimiara: 1, davalar: davalar() }, null, 2)], { type: "application/json" }));
+  const gun = new Date().toLocaleDateString("sv-SE"); // 2026-12-28
+  Object.assign(document.createElement("a"), { href: url, download: `hakkimiara-yedek-${gun}.json` }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+// Dosya elle değiştirilmiş ya da başka bir dosya olabilir. Yalnızca bilinen alanlar, beklenen türde alınır;
+// kimlik sayfada onclick içine yazıldığı için harf, rakam ve tire dışında bir şey içeremez.
+function yedektenKayit(d) {
+  const metin = (x) => typeof x === "string" ? x : "", liste = (x) => Array.isArray(x) ? x.filter((m) => typeof m === "string") : [];
+  const zaman = (x) => Number.isFinite(x) && Math.abs(x) < 8.64e15 ? x : Date.now();
+  const duzen = (x) => typeof x === "string" ? { duzenlenen: x } : {};
+  if (!d || !/^[\w-]{1,64}$/.test(metin(d.id)) || !Object.hasOwn(TURLER, d.tur) || !metin(d.hikaye) || !metin(d.sonuc?.dilekce)) return null;
+  const s = d.sonuc;
+  const gelismeler = (Array.isArray(d.gelismeler) ? d.gelismeler : []).filter((g) => g?.sonuc && Object.hasOwn(CEVAPLAR, g.cevapTuru)).map((g) => ({
+    tarih: zaman(g.tarih), cevapTuru: g.cevapTuru, cevapMetni: metin(g.cevapMetni), ...duzen(g.duzenlenen),
+    sonuc: { karar: metin(g.sonuc.karar), baslik: metin(g.sonuc.baslik), degerlendirme: metin(g.sonuc.degerlendirme),
+      sonrakiAdimlar: liste(g.sonuc.sonrakiAdimlar), yeniDilekce: metin(g.sonuc.yeniDilekce), avukatOnerisi: g.sonuc.avukatOnerisi === true } }));
+  return { id: d.id, olusturma: zaman(d.olusturma), tur: d.tur, hikaye: d.hikaye, ornek: d.ornek === true,
+    durum: Object.hasOwn(DURUMLAR, d.durum) ? d.durum : "hazir", ...duzen(d.duzenlenen),
+    sonuc: { ozet: metin(s.ozet), haklar: liste(s.haklar), basvuruYeri: metin(s.basvuruYeri), sure: metin(s.sure), adimlar: liste(s.adimlar), dilekce: s.dilekce },
+    ...(gelismeler.length ? { gelismeler } : {}) };
+}
+// Buradaki kayıtların üstüne yazılmaz, yalnızca eksik olanlar eklenir. Kullanıcıya gösterilecek mesajı döndürür.
+function yedekYukle(metin) {
+  let gelen;
+  try { gelen = JSON.parse(metin); } catch { gelen = null; }
+  if (!gelen?.hakkimiara || !Array.isArray(gelen.davalar)) return "Bu dosya bir HakkımıAra yedeği değil.";
+  const l = davalar(), idler = new Set(l.map((d) => d.id));
+  let eklenen = 0, vardi = 0, bozuk = 0;
+  for (const ham of gelen.davalar) {
+    const d = yedektenKayit(ham);
+    if (!d) bozuk++;
+    else if (idler.has(d.id)) vardi++;
+    else { idler.add(d.id); l.push(d); eklenen++; }
+  }
+  l.sort((a, b) => b.olusturma - a.olusturma);
+  if (eklenen && !davalariKaydet(l)) return "Yedek yüklenemedi: tarayıcın kayda izin vermiyor.";
+  return [eklenen ? `${eklenen} kayıt eklendi.` : "Eklenecek yeni kayıt yok.", vardi && `${vardi} kayıt zaten vardı.`,
+    bozuk && `${bozuk} kayıt okunamadı.`].filter(Boolean).join(" ");
+}
+
 function durumDegistir(id, y) { const l = davalar(), d = l.find((x) => x.id === id); if (d) { d.durum = y; if (!davalariKaydet(l)) { alert("Durum kaydedilemedi: tarayıcın kayda izin vermiyor."); davalarimEkrani(); } } }
 function davaSil(id) { if (!confirm("Bu kaydı silmek istiyor musun?")) return; davalariKaydet(davalar().filter((x) => x.id !== id)); davalarimEkrani(); }
 function davaEkrani(id) {
