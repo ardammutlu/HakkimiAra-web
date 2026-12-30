@@ -350,13 +350,23 @@ function ustCubuk(baslik) {
 function altBolge(html) { $("#alt-alan").innerHTML = html ? `<div class="alt-bolge"><div class="ic">${html}</div></div>` : ""; }
 
 // ============ SUNUCU ============
+// Yanıt hiç gelmezse ekran sonsuza dek beklemesin. Worker yapay zekâya iki kez sorabildiği için süre uzun tutuldu.
+const ZAMAN_ASIMI = 90_000;
 async function gonder(yol, govde) {
-  const c = await fetch(`${SUNUCU}/${yol}`, { method: "POST",
+  const iptal = new AbortController(), sayac = setTimeout(() => iptal.abort(), ZAMAN_ASIMI);
+  try { return await istekAt(yol, govde, iptal.signal); }
+  catch (e) {
+    if (iptal.signal.aborted) throw Object.assign(new Error("zaman aşımı"), { kullaniciMesaji: "Sunucu çok uzun süredir cevap vermiyor. Yazdıkların duruyor; birkaç dakika sonra tekrar dene." });
+    throw e;
+  } finally { clearTimeout(sayac); }
+}
+async function istekAt(yol, govde, signal) {
+  const c = await fetch(`${SUNUCU}/${yol}`, { method: "POST", signal,
     headers: { "Content-Type": "application/json", "x-uygulama-anahtari": UYGULAMA_ANAHTARI }, body: JSON.stringify(govde) });
   if (c.status === 429) throw Object.assign(new Error("limit"), { kullaniciMesaji: "Bugünlük dilekçe hakkın doldu. Yarın tekrar deneyebilirsin." });
   if (c.status === 502) throw Object.assign(new Error("ai"), { kullaniciMesaji: "Yapay zekâ şu an cevap veremedi. Birkaç dakika sonra tekrar dene." });
   if (!c.ok) throw new Error(`Sunucu hatası: ${c.status}`);
-  return c.json();
+  return await c.json(); // gövde de süre dolmadan gelmeli
 }
 async function sorulariGetir(tur, hikaye) { return durum.ornekMod ? ornekSorular(tur) : soruListesi((await gonder("sorular", { tur, hikaye })).sorular); }
 // Sorular yapay zekâdan gelir. Cevaplar "id" ile tutulduğu için aynı ya da eksik id'li iki sorudan
