@@ -99,8 +99,14 @@ function corsEkle(cevap, origin) {
 // KV bağlıysa (LIMIT_KV) kalıcı sayaç kullanır. Bağlı değilse sunucu belleğinde sayar:
 // bu daha zayıftır (Cloudflare sunucusu yeniden başlayınca sıfırlanır) ama hiç yoktan iyidir.
 const bellekSayac = new Map();
+
+// Sınır Türkiye'de gece yarısı sıfırlansın: UTC gününe göre sayınca "yarın tekrar dene" denen
+// kullanıcı 00.00-03.00 arasında hâlâ reddediliyordu. Türkiye yıl boyu UTC+3'tedir.
+function turkiyeGunu(simdi = Date.now()) {
+  return new Date(simdi + 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
 async function limitAsildiMi(env, ip, ctx) {
-  const gun = new Date().toISOString().slice(0, 10);
+  const gun = turkiyeGunu();
   const anahtar = `limit:${gun}:${ip}`;
 
   if (env.LIMIT_KV) {

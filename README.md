@@ -25,7 +25,7 @@ worker-cors-ekle.js    eski bir Worker'a yalnızca CORS desteği eklemek için p
 Gemini API anahtarı tarayıcıya hiç inmez; sayfa yalnızca Worker ile konuşur. Worker:
 
 - Yalnızca izinli adreslerden (`IZINLI_ADRESLER`) gelen istekleri kabul eder.
-- Her IP adresine günde 30 istek sınırı uygular (`LIMIT_KV` bağlıysa kalıcı, değilse bellek içi sayaç).
+- Her IP adresine günde 30 istek sınırı uygular; sayaç Türkiye saatiyle gece yarısı sıfırlanır (`LIMIT_KV` bağlıysa kalıcı, değilse bellek içi sayaç).
 - Hikâyeyi 20–4000 karakterle sınırlar ve yapay zekânın yanıtını belirli alanlara süzer.
 
 ## Kurulum
