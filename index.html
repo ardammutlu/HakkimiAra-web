@@ -38,6 +38,7 @@
   button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
   .ekran-okuyucu { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   :focus-visible { outline: 3px solid var(--murekkep); outline-offset: 3px; border-radius: 8px; }
+  #uygulama:focus { outline: none; } /* odak buraya yalnızca ekran değişince betikle gelir */
   .kap { max-width: 1120px; margin: 0 auto; padding: 24px 22px 130px; }
   .dar { max-width: 620px; margin: 0 auto; }
   .ikincil { color: var(--ikincil); }
@@ -288,7 +289,7 @@
 </style>
 </head>
 <body>
-<main class="kap" id="uygulama"></main>
+<main class="kap" id="uygulama" tabindex="-1"></main>
 <div id="alt-alan"></div>
 <div id="modal-alan"></div>
 <div id="yazdir"></div>
@@ -918,6 +919,18 @@ function ornekSonuc(tur, hikaye, cevaplar) {
 }
 
 // ============ YÖNLENDİRME ============
+const SITE_BASLIGI = document.title;
+// Tarayıcı geçmişinde ve sekmelerde ekranlar birbirinden ayrılsın; ekran okuyucu da yeni ekranın adını okusun.
+function sayfaBasligi(h) {
+  const dava = (id) => { const d = davalar().find((x) => x.id === id); return d && (TURLER[d.tur]?.baslik || "Dava"); };
+  const ad = h === "#/anlat" ? TURLER[durum.tur]?.baslik
+    : h === "#/sorular" ? "Birkaç soru"
+    : h === "#/sonuc" ? "Sonuç"
+    : h === "#/davalarim" ? "Davalarım"
+    : h.startsWith("#/dava/") ? dava(h.slice(7))
+    : h.startsWith("#/cevap/") ? "Gelen cevap" : null;
+  return ad ? `${ad} – HakkımıAra` : SITE_BASLIGI;
+}
 function ciz() {
   if (modalKapat) modalKapat(false);
   $("#modal-alan").innerHTML = "";
@@ -930,10 +943,16 @@ function ciz() {
   else if (h.startsWith("#/dava/")) davaEkrani(h.slice(7));
   else if (h.startsWith("#/cevap/")) cevapEkrani(h.slice(8));
   else anaSayfa();
+  document.title = sayfaBasligi(h);
 }
 function yonlendir() {
-  if (document.startViewTransition && !HAREKET_AZ) document.startViewTransition(ciz);
-  else ciz();
+  const gec = () => {
+    ciz();
+    // Tıklanan düğme silinince odak sayfanın dışında kalıyordu; ekran kendi alanına odaklanmadıysa içeriğin başına al.
+    if (document.activeElement === document.body) $("#uygulama").focus({ preventScroll: true });
+  };
+  if (document.startViewTransition && !HAREKET_AZ) document.startViewTransition(gec);
+  else gec();
 }
 window.addEventListener("hashchange", yonlendir);
 taslakYukle();
