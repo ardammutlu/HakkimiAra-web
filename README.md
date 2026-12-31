@@ -8,7 +8,7 @@ Ayıplı ürün, kaybolan kargo ya da bankanın haksız kestiği bir ücret gibi
 
 1. Kullanıcı konuyu seçer (ürün, kargo, banka) ve yaşadığını kendi cümleleriyle yazar.
 2. Site, eksik bilgileri tamamlamak için en fazla 5 soru sorar.
-3. Hakları, başvuru yeri, süreler, izlenecek adımlar ve hazır dilekçe gösterilir. Dilekçe kopyalanabilir, `.txt` olarak indirilebilir ya da yazdırılabilir. Elle yapılan değişiklikler yalnızca tarayıcıda saklanır, sunucuya gönderilmez; istenirse ilk metne dönülür.
+3. Hakları, başvuru yeri, süreler, izlenecek adımlar ve hazır dilekçe gösterilir. Dilekçede doldurulmayı bekleyen `[Ad Soyad]` gibi yerler sayılır, tek düğmeyle sırayla gezilir. Dilekçe kopyalanabilir, `.txt` olarak indirilebilir ya da yazdırılabilir. Elle yapılan değişiklikler yalnızca tarayıcıda saklanır, sunucuya gönderilmez; istenirse ilk metne dönülür.
 4. Karşı taraf cevap verdiğinde (kabul, kısmi kabul, red ya da cevap yok) "Davalarım"daki kayıttan gelişme eklenir; bir sonraki adım ve gerekirse yeni dilekçe hazırlanır.
 5. Kayıtlar yalnızca tarayıcıda tutulur. "Davalarım"dan yedek dosyası (`.json`) indirilip aynı ya da başka bir cihazda geri yüklenebilir; var olan kayıtların üstüne yazılmaz.
 

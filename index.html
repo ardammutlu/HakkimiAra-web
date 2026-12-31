@@ -696,6 +696,16 @@ function baskiyaHazirla() {
 }
 window.addEventListener("beforeprint", baskiyaHazirla);
 
+// Dilekçede doldurulmayı bekleyen yerler: "[Ad Soyad]". Aynı ad iki yerde geçerse ikisi de sayılır.
+function bosluklar(metin) {
+  return [...metin.matchAll(/\[[^\[\]\n]{1,60}\]/g)].map((m) => ({ ad: m[0], bas: m.index, son: m.index + m[0].length }));
+}
+function boslukMetni(liste) {
+  if (!liste.length) return "Doldurulacak boşluk kalmadı.";
+  const adlar = [...new Set(liste.map((b) => b.ad))];
+  return `Doldurulacak ${liste.length} yer var: ${adlar.slice(0, 4).join(", ")}${adlar.length > 4 ? "…" : ""}`;
+}
+
 let modalKapat = null;
 function dilekceAc(ozgun, duzen = null) {
   const metin = duzen?.oku() ?? ozgun;
@@ -705,6 +715,8 @@ function dilekceAc(ozgun, duzen = null) {
       <h3 style="flex:1;text-align:center;margin-right:46px">Dilekçen</h3></div>
     <p class="kucuk ikincil">Köşeli parantezli [ ] yerleri kendi bilgilerinle doldur. Metnin her yerini düzenleyebilirsin${duzen ? "; değişikliklerin bu tarayıcıda saklanır" : ""}.</p>
     <div class="dilekce-kagit"><textarea id="dilekce" aria-label="Dilekçe metni">${kacis(metin)}</textarea><div class="muhur" id="modal-muhur">HAZIR</div></div>
+    <p class="kucuk ikincil" role="status" id="bosluk-durum"></p>
+    <button class="ikincil-buton" id="bosluk-git">Sıradaki boşluğa git</button>
     <button class="ana-buton" id="kopyala">Metni kopyala</button><span class="ekran-okuyucu" role="status" id="kopya-durum"></span>
     <div class="yan-yana"><button class="ikincil-buton" id="indir">İndir (.txt)</button><button class="ikincil-buton" id="yazdir-btn">Yazdır / PDF</button></div>
     <button class="metin-buton" id="ozgune-don" ${metin === ozgun ? "hidden" : ""}>Değişikliklerimi sil, ilk metne dön</button>
@@ -729,9 +741,21 @@ function dilekceAc(ozgun, duzen = null) {
     duzen?.yaz(yeni === ozgun ? null : yeni);
     $("#ozgune-don").hidden = yeni === ozgun;
   });
+  const boslukGuncelle = () => {
+    const liste = bosluklar($("#dilekce").value), yazi = boslukMetni(liste);
+    if ($("#bosluk-durum").textContent !== yazi) $("#bosluk-durum").textContent = yazi; // her harfte yeniden okunmasın
+    $("#bosluk-git").hidden = !liste.length;
+  };
+  $("#dilekce").addEventListener("input", boslukGuncelle);
+  boslukGuncelle();
+  $("#bosluk-git").onclick = () => {
+    const alan = $("#dilekce"), liste = bosluklar(alan.value);
+    const b = liste.find((x) => x.bas >= alan.selectionEnd) || liste[0]; // sondan sonra başa döner
+    alan.focus(); alan.setSelectionRange(b.bas, b.son); // seçili gelir, yazınca yerine geçer
+  };
   $("#ozgune-don").onclick = () => {
     if (!confirm("Dilekçede yaptığın değişiklikler silinsin mi?")) return;
-    $("#dilekce").value = ozgun; duzen?.yaz(null); $("#ozgune-don").hidden = true; $("#dilekce").focus();
+    $("#dilekce").value = ozgun; duzen?.yaz(null); $("#ozgune-don").hidden = true; boslukGuncelle(); $("#dilekce").focus();
   };
   $("#kopyala").onclick = async () => {
     const m = $("#dilekce").value;
