@@ -784,7 +784,8 @@ function davalarimEkrani() {
           <button class="dava-satir" onclick="git('#/dava/${d.id}')">
             <div class="emo" style="background:var(${t.acik})">${t.emoji}</div>
             <div style="flex:1;min-width:0"><strong style="display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${kacis(baslik)}</strong>
-            <span class="kucuk" style="color:#5F6175">${t.baslik}, ${tarih}</span></div><span style="color:#5B4BDB;font-size:22px">›</span></button>
+            <span class="kucuk" style="color:#5F6175">${t.baslik}, ${tarih}</span>
+            <span class="kucuk" style="display:block;color:#5F6175;font-weight:600" id="bekleme-${d.id}">${beklemeMetni(d)}</span></div><span style="color:#5B4BDB;font-size:22px">›</span></button>
           <div class="dava-alt"><select aria-label="Durum" onchange="durumDegistir('${d.id}', this.value)">
             ${Object.entries(DURUMLAR).map(([k, v]) => `<option value="${k}" ${d.durum === k ? "selected" : ""}>${v}</option>`).join("")}</select>
             <button class="sil" onclick="davaSil('${d.id}')">Sil</button></div></div>`;
@@ -827,6 +828,7 @@ function yedektenKayit(d) {
       sonrakiAdimlar: liste(g.sonuc.sonrakiAdimlar), yeniDilekce: metin(g.sonuc.yeniDilekce), avukatOnerisi: g.sonuc.avukatOnerisi === true } }));
   return { id: d.id, olusturma: zaman(d.olusturma), tur: d.tur, hikaye: d.hikaye, ornek: d.ornek === true,
     durum: Object.hasOwn(DURUMLAR, d.durum) ? d.durum : "hazir", ...duzen(d.duzenlenen),
+    ...(Number.isFinite(d.durumTarihi) ? { durumTarihi: zaman(d.durumTarihi) } : {}),
     sonuc: { ozet: metin(s.ozet), haklar: liste(s.haklar), basvuruYeri: metin(s.basvuruYeri), sure: metin(s.sure), adimlar: liste(s.adimlar), dilekce: s.dilekce },
     ...(gelismeler.length ? { gelismeler } : {}) };
 }
@@ -849,7 +851,21 @@ function yedekYukle(metin) {
     bozuk && `${bozuk} kayıt okunamadı.`].filter(Boolean).join(" ");
 }
 
-function durumDegistir(id, y) { const l = davalar(), d = l.find((x) => x.id === id); if (d) { d.durum = y; if (!davalariKaydet(l)) { alert("Durum kaydedilemedi: tarayıcın kayda izin vermiyor."); davalarimEkrani(); } } }
+// durumTarihi: dilekçenin ne zaman gönderildiği (ya da üst mercie taşındığı); bekleme süresi buradan sayılır.
+function durumDegistir(id, y) {
+  const l = davalar(), d = l.find((x) => x.id === id); if (!d) return;
+  d.durum = y; d.durumTarihi = Date.now();
+  if (!davalariKaydet(l)) { alert("Durum kaydedilemedi: tarayıcın kayda izin vermiyor."); return davalarimEkrani(); }
+  $(`#bekleme-${id}`).textContent = beklemeMetni(d);
+}
+// "12 gündür cevap bekleniyor". Karşı taraf cevap verdiyse ya da tarih bilinmiyorsa boş döner.
+function beklemeMetni(d, simdi = Date.now()) {
+  if (!["gonderildi", "ilerletildi"].includes(d.durum) || !Number.isFinite(d.durumTarihi)) return "";
+  if ((d.gelismeler || []).some((g) => g.cevapTuru !== "cevapYok" && g.tarih >= d.durumTarihi)) return "";
+  const gece = (t) => new Date(t).setHours(0, 0, 0, 0); // takvim günü: dün akşam gönderilen bugün "1 gün" olur
+  const gun = Math.round((gece(simdi) - gece(d.durumTarihi)) / 864e5);
+  return gun > 0 ? `${gun} gündür cevap bekleniyor` : d.durum === "gonderildi" ? "Bugün gönderildi" : "Bugün üst mercie taşındı";
+}
 function davaSil(id) { if (!confirm("Bu kaydı silmek istiyor musun?")) return; davalariKaydet(davalar().filter((x) => x.id !== id)); davalarimEkrani(); }
 function davaEkrani(id) {
   const d = davalar().find((x) => x.id === id); if (!d) return git("#/davalarim");
