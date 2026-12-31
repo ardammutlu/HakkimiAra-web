@@ -382,7 +382,18 @@ function soruListesi(gelen) {
     return { id, soru: q.soru, ornek: typeof q.ornek === "string" ? q.ornek : "" };
   });
 }
-async function sonucGetir(tur, hikaye, cevaplar) { return durum.ornekMod ? ornekSonuc(tur, hikaye, cevaplar) : gonder("sonuc", { tur, hikaye, cevaplar }); }
+async function sonucGetir(tur, hikaye, cevaplar) {
+  if (durum.ornekMod) return ornekSonuc(tur, hikaye, cevaplar);
+  const s = await gonder("sonuc", { tur, hikaye, cevaplar });
+  return doluMu(s?.dilekce) ? s : bosYanit("Yapay zekâ bu kez dilekçeyi yazamadı. Yazdıkların duruyor; tekrar dene.");
+}
+// Yapay zekâ alanları boş bırakırsa Worker yine 200 döner; boş bir dilekçe "hazır" diye kaydedilmesin.
+const doluMu = (x) => typeof x === "string" && x.trim() !== "";
+function bosYanit(kullaniciMesaji) { throw Object.assign(new Error("boş yanıt"), { kullaniciMesaji }); }
+async function degerlendirmeGetir(istek) {
+  const s = await gonder("devam", istek);
+  return doluMu(s?.degerlendirme) || doluMu(s?.yeniDilekce) ? s : bosYanit("Yapay zekâ bu kez cevabı değerlendiremedi. Yazdıkların duruyor; tekrar dene.");
+}
 
 // ============ ANA SAYFA ============
 const SAHNELER = [
@@ -856,7 +867,7 @@ function cevapEkrani(id) {
     const cevapMetni = $("#gelen-cevap").value.trim();
     buton.disabled = true; buton.textContent = "Değerlendiriliyor…"; $("#cevap-hata").textContent = "";
     try {
-      const sonuc = await gonder("devam", devamIstegi(d, cevapTuru, cevapMetni));
+      const sonuc = await degerlendirmeGetir(devamIstegi(d, cevapTuru, cevapMetni));
       const l = davalar(), kayit = l.find((x) => x.id === id); // beklerken durum değişmiş ya da kayıt silinmiş olabilir
       const gelisme = { tarih: Date.now(), cevapTuru, cevapMetni, sonuc };
       if (kayit) (kayit.gelismeler ||= []).push(gelisme);
