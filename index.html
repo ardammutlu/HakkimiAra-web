@@ -324,13 +324,23 @@ const kacis = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;",
 const bekle = (ms) => new Promise((r) => setTimeout(r, ms));
 const git = (yol) => { location.hash = yol; };
 function davalar() { try { return JSON.parse(localStorage.getItem("davalar") || "[]"); } catch { return []; } }
-// Yazılmakta olan anlatım sekme kapanana kadar saklanır; sayfa yenilenince kaybolmasın.
-function taslakSakla() { try { sessionStorage.setItem("taslak", JSON.stringify({ tur: durum.tur, hikaye: durum.hikaye })); } catch { /* kayıt kapalıysa taslaksız devam */ } }
+// Yazılmakta olan anlatım, gelen sorular ve cevaplar sekme kapanana kadar saklanır; sayfa yenilenince
+// kaybolmasın, aynı sorular için günlük haktan yeniden harcanmasın. Örnek sorular saklanmaz.
+function taslakSakla() {
+  const { tur, hikaye, soruldu, ornekMod, sorulan, sorular, cevaplar } = durum;
+  try { sessionStorage.setItem("taslak", JSON.stringify({ tur, hikaye, ...(soruldu && !ornekMod ? { sorulan, sorular, cevaplar } : {}) })); } catch { /* kayıt kapalıysa taslaksız devam */ }
+}
 function taslakSil() { try { sessionStorage.removeItem("taslak"); } catch { /* zaten yok */ } }
 function taslakYukle() {
   try {
     const t = JSON.parse(sessionStorage.getItem("taslak"));
-    if (t && Object.hasOwn(TURLER, t.tur) && typeof t.hikaye === "string") Object.assign(durum, { tur: t.tur, hikaye: t.hikaye });
+    if (!t || !Object.hasOwn(TURLER, t.tur) || typeof t.hikaye !== "string") return;
+    Object.assign(durum, { tur: t.tur, hikaye: t.hikaye });
+    if (typeof t.sorulan !== "string" || !Array.isArray(t.sorular)) return;
+    const sorular = soruListesi(t.sorular), cevaplar = {};
+    for (const { id } of sorular) if (typeof t.cevaplar?.[id] === "string") cevaplar[id] = t.cevaplar[id];
+    const bos = sorular.findIndex((q) => cevaplar[q.id] == null); // kalınan soru
+    Object.assign(durum, { sorulan: t.sorulan, soruldu: true, sorular, cevaplar, gosterilen: bos < 0 ? sorular.length : bos + 1 });
   } catch { /* bozuk taslak yok sayılır */ }
 }
 // Tarayıcı kaydı engellerse (gizli pencere, dolu alan) false döner; kaydedildi denmesin.
@@ -566,7 +576,7 @@ async function sorulariYukle() {
   durum.hata = null; durum.yaziyor = true; cizSorular();
   const istek = durum.istek = sorulariGetir(durum.tur, durum.hikaye);
   const eski = () => durum.istek !== istek; // beklerken anlatım değiştiyse gelen yanıt artık geçersiz
-  try { const sorular = await istek; if (eski()) return; durum.sorular = sorular; durum.gosterilen = sorular.length ? 1 : 0; durum.soruldu = true; }
+  try { const sorular = await istek; if (eski()) return; durum.sorular = sorular; durum.gosterilen = sorular.length ? 1 : 0; durum.soruldu = true; taslakSakla(); }
   catch (e) { if (eski()) return; console.error(e); durum.hata = e.kullaniciMesaji || "Sunucuya bağlanılamadı. İnternet bağlantını kontrol edip tekrar dene."; }
   durum.istek = null; durum.yaziyor = false; cizSorular();
 }
@@ -618,11 +628,11 @@ function cizSorular() {
 }
 async function cevapla(m) {
   m = m.trim(); const q = durum.sorular[durum.gosterilen - 1]; if (!m || !q) return;
-  durum.cevaplar[q.id] = m;
+  durum.cevaplar[q.id] = m; taslakSakla();
   if (durum.gosterilen < durum.sorular.length) { durum.yaziyor = true; cizSorular(); await bekle(750); durum.yaziyor = false; durum.gosterilen++; }
   cizSorular();
 }
-function bastanBasla() { durum.sonuc = null; durum.istek = null; durum.cevaplar = {}; durum.gosterilen = 1; durum.cizilenBalon = 1; cizSorular(); }
+function bastanBasla() { durum.sonuc = null; durum.istek = null; durum.cevaplar = {}; durum.gosterilen = 1; durum.cizilenBalon = 1; taslakSakla(); cizSorular(); }
 
 // ============ SONUÇ ============
 async function sonucEkrani() {
@@ -1018,6 +1028,8 @@ function yonlendir() {
 }
 window.addEventListener("hashchange", yonlendir);
 taslakYukle();
+// Dilekçe hazırlanırken yenilenen sayfa kendiliğinden yeni istek atmasın; kullanıcı düğmeye basınca başlar.
+if (location.hash === "#/sonuc" && durum.soruldu) history.replaceState(null, "", "#/sorular");
 ciz();
 </script>
 </body>
