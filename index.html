@@ -384,8 +384,19 @@ function soruListesi(gelen) {
 }
 async function sonucGetir(tur, hikaye, cevaplar) {
   if (durum.ornekMod) return ornekSonuc(tur, hikaye, cevaplar);
-  const s = await gonder("sonuc", { tur, hikaye, cevaplar });
+  const s = await gonder("sonuc", { tur, hikaye, cevaplar: soruyla(cevaplar, durum.sorular) });
   return doluMu(s?.dilekce) ? s : bosYanit("Yapay zekâ bu kez dilekçeyi yazamadı. Yazdıkların duruyor; tekrar dene.");
+}
+// Worker cevapları yapay zekâya "ad: cevap" diye iletir. Ad olarak id gönderilince "soru_2: Evet" neyin
+// cevabı olduğunu söylemiyordu; sorunun kendisi gönderilir.
+function soruyla(cevaplar, sorular) {
+  const sonuc = {};
+  for (const { id, soru } of sorular) {
+    if (cevaplar[id] == null) continue;
+    const ad = soru.trim().replace(/\s+/g, " ").slice(0, 300);
+    sonuc[Object.hasOwn(sonuc, ad) ? `${ad} (${id})` : ad] = cevaplar[id]; // aynı soru iki kez geldiyse ikisi de kalsın
+  }
+  return sonuc;
 }
 // Yapay zekâ alanları boş bırakırsa Worker yine 200 döner; boş bir dilekçe "hazır" diye kaydedilmesin.
 const doluMu = (x) => typeof x === "string" && x.trim() !== "";
