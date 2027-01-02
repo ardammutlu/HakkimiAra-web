@@ -519,7 +519,15 @@ function anaSayfa() {
   sahneyiOynat();
 }
 
-function turSec(tur) { if (durum.tur !== tur) durum.hikaye = ""; durum.tur = tur; git("#/anlat"); }
+// Yanlış konuyu seçip dönen kullanıcının yazdıkları silinmez; konu değiştiği için sorular yeniden sorulur.
+// Son dilekçe Davalarım'a kaydedildiyse yenisine boş sayfayla başlanır, eskisinin anlatımı karışmaz.
+function turSec(tur) {
+  if (durum.sonuc && durum.kaydedildi) {
+    Object.assign(durum, { hikaye: "", sorulan: null, sorular: [], soruldu: false, cevaplar: {}, gosterilen: 0, cizilenBalon: 0,
+      sonuc: null, kayitId: null, kaydedildi: false, istek: null, hata: null, yaziyor: false, ornekMod: false });
+  }
+  durum.tur = tur; git("#/anlat");
+}
 
 // ============ ANLAT ============
 function anlatEkrani() {
