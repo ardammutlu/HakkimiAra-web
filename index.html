@@ -817,7 +817,8 @@ function davalarimEkrani() {
             <span class="kucuk" style="display:block;color:#5F6175;font-weight:600" id="bekleme-${d.id}">${beklemeMetni(d)}</span></div><span style="color:#5B4BDB;font-size:22px">›</span></button>
           <div class="dava-alt"><select aria-label="Durum" onchange="durumDegistir('${d.id}', this.value)">
             ${Object.entries(DURUMLAR).map(([k, v]) => `<option value="${k}" ${d.durum === k ? "selected" : ""}>${v}</option>`).join("")}</select>
-            <button class="sil" onclick="davaSil('${d.id}')">Sil</button></div></div>`;
+            <button class="sil" onclick="davaSil('${d.id}')">Sil</button></div>
+          <button class="metin-buton" style="width:100%;padding:0 16px 14px;color:#5B4BDB" id="hatirlat-${d.id}" onclick="hatirlatmaIndir('${d.id}')" ${beklemeMetni(d) ? "" : "hidden"}>📅 ${HATIRLATMA_GUN} gün sonrası için takvim hatırlatması</button></div>`;
       }).join("") : `<div class="bos"><div style="font-size:48px">📂</div><h2 class="ekran-baslik" style="font-size:26px;margin:10px 0 6px">Henüz kayıt yok</h2>
         <p class="ikincil">İlk dilekçeni hazırladığında burada görünecek.</p><button class="ana-buton" style="max-width:260px;margin:20px auto 0" onclick="git('#/')">Dilekçe hazırla</button></div>`}
       <p class="uyari">Davaların sadece bu tarayıcıda saklanır. Kaybetmemek ya da başka bir cihaza taşımak için yedek alabilirsin; yedek dosyasında anlattıkların ve dilekçelerin yazar, kimseyle paylaşma.</p>
@@ -886,6 +887,39 @@ function durumDegistir(id, y) {
   d.durum = y; d.durumTarihi = Date.now();
   if (!davalariKaydet(l)) { alert("Durum kaydedilemedi: tarayıcın kayda izin vermiyor."); return davalarimEkrani(); }
   $(`#bekleme-${id}`).textContent = beklemeMetni(d);
+  $(`#hatirlat-${id}`).hidden = !beklemeMetni(d);
+}
+// ---- Takvim hatırlatması: cevabı beklenen dilekçe unutulmasın ----
+const HATIRLATMA_GUN = 15; // yasal bir süre değil; kullanıcı takviminde değiştirebilir
+function hatirlatmaIndir(id) {
+  const d = davalar().find((x) => x.id === id); if (!d) return;
+  const url = URL.createObjectURL(new Blob([takvimDosyasi(d)], { type: "text/calendar;charset=utf-8" }));
+  Object.assign(document.createElement("a"), { href: url, download: "hakkimiara-hatirlatma.ics" }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+// Takvimler çoğu zaman başka hizmetlerle eşitlendiği için dosyaya anlatım ve dilekçe yazılmaz, yalnızca konu yazılır.
+function takvimDosyasi(d, simdi = new Date()) {
+  const gun = (ek) => { const t = new Date(simdi.getFullYear(), simdi.getMonth(), simdi.getDate() + ek);
+    return [t.getFullYear(), t.getMonth() + 1, t.getDate()].map((n) => String(n).padStart(2, "0")).join(""); };
+  const metin = (s) => s.replace(/[\\;,]/g, "\\$&").replace(/\n/g, "\\n");
+  const baslik = `${TURLER[d.tur]?.baslik || "Dilekçe"}: cevap geldi mi?`;
+  return ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//HakkimiAra//TR", "BEGIN:VEVENT",
+    `UID:${d.id}-${simdi.getTime()}@hakkimiara`, `DTSTAMP:${simdi.toISOString().replace(/[-:]|\.\d+/g, "")}`,
+    `DTSTART;VALUE=DATE:${gun(HATIRLATMA_GUN)}`, `DTEND;VALUE=DATE:${gun(HATIRLATMA_GUN + 1)}`, "TRANSP:TRANSPARENT",
+    `SUMMARY:${metin(baslik)}`, `DESCRIPTION:${metin("Dilekçene cevap gelip gelmediğini kontrol et.\nSonraki adım için HakkımıAra'da Davalarım'ı aç.")}`,
+    "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${metin(baslik)}`, "TRIGGER:PT9H", "END:VALARM", // o sabah 09.00
+    "END:VEVENT", "END:VCALENDAR", ""].flatMap(satirKatla).join("\r\n");
+}
+// Takvim biçimi (RFC 5545) satırları 75 bayta böler; devam satırı boşlukla başlar. Türkçe harfler 2 bayttır.
+function satirKatla(satir) {
+  const parcalar = [""];
+  let bayt = 0;
+  for (const harf of satir) {
+    const n = new TextEncoder().encode(harf).length;
+    if (bayt + n > 75) { parcalar.push(" "); bayt = 1; }
+    parcalar[parcalar.length - 1] += harf; bayt += n;
+  }
+  return parcalar;
 }
 // "12 gündür cevap bekleniyor". Karşı taraf cevap verdiyse ya da tarih bilinmiyorsa boş döner.
 function beklemeMetni(d, simdi = Date.now()) {
